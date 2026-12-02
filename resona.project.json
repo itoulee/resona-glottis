@@ -1,0 +1,8 @@
+{
+  "name": "Glottis",
+  "id": "user.livtra.glottis",
+  "version": "0.2.0",
+  "api": 1,
+  "description": "Physical vocal tract. LINK couples vowel, tract and pitch into five formants, and breath into the glottal mix.",
+  "sources": ["src/dsp.cpp", "src/ui.cpp", "src/main.cpp"]
+}
