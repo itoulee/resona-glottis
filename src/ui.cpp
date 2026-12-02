@@ -5,8 +5,6 @@
 //   source                   ->  how much of BREATH is actually used
 #include "ui.h"
 
-#include <resona/libc.h>
-
 #include "dsp.h"
 
 static const uint16_t COL_BG = RESONA_RGB(18, 17, 14);
@@ -52,28 +50,72 @@ static void targets(const Screen &s, float out[5]) {
     glottis_formants(s.v[P_VOWEL], s.v[P_GENDER] * 0.01f, s.v[P_SHIFT], s.v[P_LINK], out);
 }
 
+static void copy_lit(char *b, int cap, const char *s) {
+    int i = 0;
+    if (cap <= 0) return;
+    while (s[i] && i < cap - 1) {
+        b[i] = s[i];
+        i += 1;
+    }
+    b[i] = 0;
+}
+
+static int write_int(char *b, int cap, int v) {
+    if (cap <= 1) {
+        if (cap == 1) b[0] = 0;
+        return 0;
+    }
+    char tmp[12];
+    int n = 0;
+    int neg = v < 0;
+    unsigned u = neg ? (unsigned)(-v) : (unsigned)v;
+    if (u == 0) tmp[n++] = '0';
+    while (u && n < 12) {
+        tmp[n++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    }
+    int i = 0;
+    if (neg && i < cap - 1) b[i++] = '-';
+    while (n > 0 && i < cap - 1) b[i++] = tmp[--n];
+    b[i] = 0;
+    return i;
+}
+
+static void append_lit(char *b, int cap, const char *s) {
+    int i = 0;
+    while (b[i]) i += 1;
+    int k = 0;
+    while (s[k] && i < cap - 1) b[i++] = s[k++];
+    b[i] = 0;
+}
+
 static void format_value(uint32_t p, float v, char *b, int cap) {
     if (p == P_VOWEL) {
         static const char *name[5] = {"A  AH", "E  EH", "I  IY", "O  OH", "U  UW"};
         int i = (int)(v + 0.5f);
         if (i < 0) i = 0;
         if (i > 4) i = 4;
-        snprintf(b, (size_t)cap, "%s", name[i]);
+        copy_lit(b, cap, name[i]);
         return;
     }
     if (p == P_LINK) {
-        snprintf(b, (size_t)cap, "%s", v > 0.5f ? "ON" : "OFF");
-        return;
-    }
-    if (p == P_SHIFT) {
-        int iv = (int)(v >= 0.0f ? v + 0.5f : v - 0.5f);
-        if (iv > 0) snprintf(b, (size_t)cap, "+%d st", iv);
-        else snprintf(b, (size_t)cap, "%d st", iv);
+        copy_lit(b, cap, v > 0.5f ? "ON" : "OFF");
         return;
     }
     int iv = (int)(v >= 0.0f ? v + 0.5f : v - 0.5f);
-    if (p == P_LEVEL) snprintf(b, (size_t)cap, "%d dB", iv);
-    else snprintf(b, (size_t)cap, "%d", iv);
+    if (p == P_SHIFT) {
+        if (iv > 0) {
+            b[0] = '+';
+            b[1] = 0;
+            write_int(b + 1, cap - 1, iv);
+        } else {
+            write_int(b, cap, iv);
+        }
+        append_lit(b, cap, " st");
+        return;
+    }
+    write_int(b, cap, iv);
+    if (p == P_LEVEL) append_lit(b, cap, " dB");
 }
 
 void screen_init(Screen &s, const char *) {
@@ -111,7 +153,7 @@ static void draw_formants(const resona_ui *ui, const Screen &s, int x, int y) {
     for (uint32_t i = 0; i < 5; ++i) {
         int row = y + (int)i * 18;
         char hz[8];
-        snprintf(hz, sizeof hz, "%d", (int)(f[i] + 0.5f));
+        write_int(hz, (int)sizeof hz, (int)(f[i] + 0.5f));
         ui->text(ui->ctx, x, row, 1, i < 3 ? COL_GOLD : COL_DIM, lab[i]);
         ui->rect(ui->ctx, x + 22, row + 2, 92, 8, COL_TRACK);
         int w = (int)(s.bar[i] * 92.0f);
@@ -122,10 +164,13 @@ static void draw_formants(const resona_ui *ui, const Screen &s, int x, int y) {
 
 void screen_draw(const Screen &s, const resona_ui *ui) {
     char page[8];
-    char value[12];
+    char value[16];
     ui->clear(ui->ctx, COL_BG);
     ui->text(ui->ctx, 8, 6, 2, COL_FG, kTitle);
-    snprintf(page, sizeof page, "%d/3", s.page + 1);
+    page[0] = (char)('1' + s.page);
+    page[1] = '/';
+    page[2] = '3';
+    page[3] = 0;
     ui->text(ui->ctx, 250, 8, 1, COL_GOLD, kPageName[s.page]);
     ui->text(ui->ctx, 292, 8, 1, COL_DIM, page);
 
@@ -143,7 +188,8 @@ void screen_draw(const Screen &s, const resona_ui *ui) {
     } else if (s.page == 1 && s.v[P_LINK] > 0.5f) {
         char ghost[16];
         int eff = (int)(s.v[P_BREATH] * s.v[P_SOURCE] * 0.01f + 0.5f);
-        snprintf(ghost, sizeof ghost, "AIR %d", eff);
+        copy_lit(ghost, (int)sizeof ghost, "AIR ");
+        write_int(ghost + 4, (int)sizeof ghost - 4, eff);
         ui->text(ui->ctx, 8, 140, 1, COL_GOLD, ghost);
         draw_formants(ui, s, 164, 28);
     } else {
