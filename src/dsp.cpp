@@ -82,6 +82,8 @@ static void retarget(Dsp &d) {
     }
 }
 
+static void clear_audio(Dsp &d);
+
 void dsp_init(Dsp &d) {
     d.sr = 48000.0f;
     d.vowel = 2.0f;
@@ -93,13 +95,16 @@ void dsp_init(Dsp &d) {
     d.level = 1.0f;
     d.mix = 1.0f;
     d.link = 1.0f;
-    d.noise = 0x6d2b79f5u;
-    dsp_reset(d);
+    clear_audio(d);
     retarget(d);
 }
 
-void dsp_reset(Dsp &d) {
+static void clear_audio(Dsp &d) {
     for (uint32_t k = 0; k < 5; ++k) {
+        d.f[k] = 0.0f;
+        d.a[k] = 1.0f;
+        d.b1[k] = 0.0f;
+        d.b2[k] = 0.0f;
         d.y1[k] = 0.0f;
         d.y2[k] = 0.0f;
     }
@@ -114,6 +119,12 @@ void dsp_reset(Dsp &d) {
     d.dc_y = 0.0f;
     d.since = 0;
     d.high = 0;
+    d.noise = 0x6d2b79f5u;
+}
+
+void dsp_reset(Dsp &d) {
+    clear_audio(d);
+    retarget(d);
 }
 
 void dsp_param(Dsp &d, uint32_t index, float value) {
